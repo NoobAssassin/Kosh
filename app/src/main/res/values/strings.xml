@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Kosh</string>
+    <string name="notification_listener_label">Kosh Payment Listener</string>
+    <string name="channel_categorization_name">Transaction Categorisation</string>
+    <string name="channel_categorization_desc">Quick category prompts when a UPI payment is detected</string>
+    <string name="channel_budget_name">Budget Alerts</string>
+    <string name="channel_budget_desc">Warnings when monthly or category spending approaches limits</string>
+    <string name="channel_recurring_name">Bills, SIPs &amp; EMIs</string>
+    <string name="channel_recurring_desc">Reminders for upcoming rent, EMIs, SIPs, LIC premiums, and bills</string>
+    <string name="channel_backup_name">Drive Backup</string>
+    <string name="channel_backup_desc">Status updates for encrypted Google Drive backups</string>
+    <string name="widget_description">Quick overview of your monthly spend, bank balance, and 1-tap expense entry</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kosh_widget_bg">@android:color/system_neutral1_900</color>
+    <color name="kosh_widget_title">@android:color/system_neutral1_50</color>
+    <color name="kosh_widget_sub">@android:color/system_neutral2_300</color>
+    <color name="kosh_widget_pill_bg">@android:color/system_accent1_200</color>
+    <color name="kosh_widget_pill_fg">@android:color/system_accent1_900</color>
+</resources>

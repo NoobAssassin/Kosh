@@ -1,0 +1,101 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 200)) &&
+             (!('syncedTransactionCount' in data) || (data.syncedTransactionCount is int && data.syncedTransactionCount >= 0 && data.syncedTransactionCount <= 1000000));
+    }
+
+    function isValidCloudTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.amountPaise is int && data.amountPaise > 0 && data.amountPaise <= 1000000000000 &&
+             data.merchantName is string && data.merchantName.size() >= 1 && data.merchantName.size() <= 120 &&
+             data.transactionType in ['EXPENSE', 'INCOME', 'TRANSFER', 'INVESTMENT', 'SAVINGS', 'REFUND', 'REVERSAL'] &&
+             data.transactionDirection in ['DEBIT', 'CREDIT'] &&
+             data.status in ['SUCCESS', 'PENDING', 'FAILED', 'REFUNDED', 'REVERSED', 'UNKNOWN'] &&
+             data.paymentApp is string && data.paymentApp.size() >= 1 && data.paymentApp.size() <= 60 &&
+             (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 64)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+             data.timestampMillis is int && data.timestampMillis > 0;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId) && isValidId(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'syncedTransactionCount', 'lastSyncedAt', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (!('lastSyncedAt' in incoming()) || (incoming().lastSyncedAt is timestamp && incoming().lastSyncedAt <= request.time)) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (!('lastSyncedAt' in incoming()) || (incoming().lastSyncedAt is timestamp && incoming().lastSyncedAt <= request.time)) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'syncedTransactionCount', 'lastSyncedAt', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /transactions/{transactionId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(transactionId) &&
+                         incoming().keys().hasAll(['userId', 'amountPaise', 'merchantName', 'transactionType', 'transactionDirection', 'status', 'paymentApp', 'timestampMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'amountPaise', 'merchantName', 'transactionType', 'transactionDirection', 'status', 'paymentApp', 'categoryId', 'notes', 'timestampMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidCloudTransaction(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(transactionId) &&
+                         isValidCloudTransaction(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['amountPaise', 'merchantName', 'transactionType', 'transactionDirection', 'status', 'paymentApp', 'categoryId', 'notes', 'timestampMillis', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(transactionId);
+      }
+    }
+  }
+}

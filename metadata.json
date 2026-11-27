@@ -1,0 +1,6 @@
+{
+  "name": "Kosh",
+  "description": "Minimalist Adaptive Material 3 personal finance manager for UPI expense tracking, bank accounts, credit cards, loans, split bills, investments, savings goals, AI receipt parsing, and encrypted Drive backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated owner profile and cloud sync metadata for UPI Expense Manager.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional Google display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email."
+        },
+        "syncedTransactionCount": {
+          "type": "integer",
+          "description": "Number of synced structured transactions."
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync (FieldValue.serverTimestamp())."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "createdAt", "updatedAt"]
+    },
+    "CloudTransaction": {
+      "title": "CloudTransaction",
+      "description": "Structured UPI transaction record synced to owner subcollection without raw SMS or notification text.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Amount in integer paise (> 0)."
+        },
+        "merchantName": {
+          "type": "string",
+          "description": "Normalized merchant or payee name."
+        },
+        "transactionType": {
+          "type": "string",
+          "enum": ["EXPENSE", "INCOME", "TRANSFER", "INVESTMENT", "SAVINGS", "REFUND", "REVERSAL"],
+          "description": "Ledger classification."
+        },
+        "transactionDirection": {
+          "type": "string",
+          "enum": ["DEBIT", "CREDIT"],
+          "description": "Cashflow direction."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["SUCCESS", "PENDING", "FAILED", "REFUNDED", "REVERSED", "UNKNOWN"],
+          "description": "Settlement status."
+        },
+        "paymentApp": {
+          "type": "string",
+          "description": "Payment app name or Bank SMS label."
+        },
+        "categoryId": {
+          "type": "string",
+          "description": "Optional assigned category identifier."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes."
+        },
+        "timestampMillis": {
+          "type": "integer",
+          "description": "Transaction occurrence epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "amountPaise",
+        "merchantName",
+        "transactionType",
+        "transactionDirection",
+        "status",
+        "paymentApp",
+        "timestampMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated profile and sync metadata."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CloudTransaction" },
+      "description": "Owner-isolated structured ledger transactions."
+    }
+  }
+}

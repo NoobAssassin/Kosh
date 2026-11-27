@@ -1,0 +1,1116 @@
+# Build a Complete Native Android Application: UPI Expense Manager
+
+## 1. Your role
+
+Act as a senior Android software architect, Kotlin developer, UI/UX designer, database engineer and Android security specialist.
+
+Build a complete, production-oriented native Android application called **UPI Expense Manager**.
+
+Do not create a website, web application, PWA, React application or HTML prototype.
+
+This must be a real Android application built using Kotlin and Jetpack Compose, capable of being installed and tested on a physical Android phone.
+
+Do not merely provide an architecture, code examples, a visual mockup or a development plan. Create the actual project, implement its features, connect its components, run builds and tests, and fix errors.
+
+I want a complete application with working features, not a collection of disconnected screens.
+
+## 2. Application identity
+
+**App name:** UPI Expense Manager  
+**Package ID:** com.expensemanager.upi  
+**Platform:** Android  
+**Primary currency:** Indian Rupee (INR ₹)  
+**Primary locale:** English (India)  
+**Minimum Android version:** Android 10 (API 29)  
+**Target SDK:** Latest stable version supported by the current Google AI Studio Android build environment.
+
+The application will primarily be used on a OnePlus 13R running OxygenOS.
+
+Design and test the application with modern Android devices in mind, including background execution behaviour, notification permissions, battery optimisation and screen scaling.
+
+## 3. Main objective
+
+The application's primary purpose is to automatically detect UPI transactions, collect transaction information, present a notification with category selection actions, and save the categorised transaction into a local expense database.
+
+The ideal workflow is:
+
+1. I make a UPI payment using Google Pay, PhonePe, Paytm or BHIM.
+2. The application detects the payment notification.
+3. It extracts the amount, merchant, transaction reference, timestamp and payment application wherever available.
+4. It determines whether the transaction is a successful debit, credit, pending payment, failure or refund.
+5. It suggests an appropriate expense category.
+6. It displays an Android notification with category action buttons.
+7. I tap the correct category.
+8. The transaction is saved in the local database.
+9. The application updates its dashboard and analytics.
+
+The entire process should require minimal interaction from me.
+
+The application must work offline for all local expense-management features.
+
+## 4. Technology stack
+
+Use the following architecture and technologies:
+
+- Kotlin.
+- Jetpack Compose.
+- Material 3.
+- Single Activity with Compose Navigation.
+- MVVM architecture.
+- Repository pattern.
+- Room Database with SQLite.
+- Kotlin Coroutines and Flow.
+- WorkManager for background backup operations.
+- Android NotificationListenerService for payment detection.
+- Android NotificationCompat for categorisation notifications.
+- Google Identity / OAuth using currently supported Android authentication APIs.
+- Google Drive REST API for backup.
+- Android Keystore for protecting local authentication material.
+- Kotlin Serialization or another stable JSON library.
+- JUnit for unit testing.
+- Compose UI testing.
+
+Use current stable, mutually compatible dependency versions supported by the available Android toolchain.
+
+Keep the architecture modular, maintainable and testable.
+
+Avoid introducing unnecessary third-party libraries.
+
+## 5. Transaction detection system
+
+This is the most important feature of the application.
+
+Implement a dedicated transaction detection engine.
+
+### 5.1 Supported UPI applications
+
+Initially support:
+
+1. Google Pay
+2. PhonePe
+3. Paytm
+4. BHIM
+
+Use these known Android package identifiers as initial candidates:
+
+- Google Pay: com.google.android.apps.nbu.paisa.user
+- PhonePe: com.phonepe.app
+- Paytm: net.one97.paytm
+- BHIM: in.org.npci.upiapp
+
+Do not assume package identifiers or notification formats can never change.
+
+Keep supported application mappings configurable and implement package verification where possible.
+
+Provide a detection settings page where supported applications can individually be enabled or disabled.
+
+### 5.2 Primary detection mechanism: notification listener
+
+Implement Android NotificationListenerService.
+
+The user must explicitly grant notification access through Android settings.
+
+The listener must:
+
+- Identify notifications originating from selected UPI applications.
+- Extract notification title.
+- Extract notification text.
+- Extract expanded notification text.
+- Handle MessagingStyle notifications where applicable.
+- Filter irrelevant notifications.
+- Parse financial transaction details locally.
+- Pass parsed data to the transaction processing engine.
+- Avoid processing notifications from unrelated applications.
+
+Do not request notification access silently.
+
+Provide an onboarding screen explaining why notification access is necessary.
+
+Add a button that opens:
+
+Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+
+The application should show whether notification access is enabled.
+
+### 5.3 Secondary detection mechanism: bank SMS notifications
+
+Implement support for financial SMS notifications through the notification listener.
+
+Allow the user to select the messaging application whose notification previews can be processed.
+
+Examples include Google Messages and supported device messaging applications.
+
+Only process notification content that can be confidently identified as a financial UPI transaction.
+
+Ignore:
+
+- OTP messages.
+- Promotional messages.
+- Advertising.
+- General balance alerts without a transaction.
+- Unrelated personal messages.
+- Spam.
+
+Use the available SMS notification preview to extract UPI transaction information locally.
+
+IMPORTANT PERMISSION REQUIREMENT:
+
+Do not automatically request READ_SMS, RECEIVE_SMS, SEND_SMS, READ_CALL_LOG or other restricted SMS permissions in the normal application build.
+
+Do not assume that sideloading automatically makes restricted SMS permissions available.
+
+A separate direct SMS-reading integration may be designed as an optional experimental module, but it must remain disabled unless its Android permission requirements and applicable Google Play policy eligibility have been verified.
+
+Do not add unnecessary restricted permissions or pretend that SMS access has been approved.
+
+The normal working application must support UPI notifications and bank SMS notification previews through the notification listener.
+
+### 5.4 Transaction parser
+
+Create a reusable transaction parser.
+
+Each supported UPI application and banking notification source may have a different message format.
+
+Build source-specific parsing rules where appropriate, backed by a common normalisation interface.
+
+Extract the following wherever available:
+
+- Amount.
+- Merchant or recipient.
+- Transaction reference number.
+- UTR/RRN.
+- Date and time.
+- Debit or credit direction.
+- Payment status.
+- Source application.
+- Optional bank account alias.
+
+Support common Indian transaction wording, including:
+
+- Paid.
+- Sent.
+- Payment successful.
+- Debited.
+- Received.
+- Credited.
+- Money received.
+- Payment pending.
+- Payment failed.
+- Reversed.
+- Refunded.
+
+Use robust amount parsing for ₹, Rs, Rs. and INR formats, including Indian comma formatting and decimal values.
+
+Store amounts as integer paise using Long, not floating-point values.
+
+Do not automatically treat every notification containing an amount as a successful UPI payment.
+
+If status or transaction direction cannot be determined confidently, flag the event for review.
+
+Create a parser interface so additional banks and payment applications can be supported later without rewriting the application.
+
+### 5.5 Transaction status
+
+Support these statuses:
+
+- SUCCESS
+- PENDING
+- FAILED
+- REFUNDED
+- REVERSED
+- UNKNOWN
+
+Only successful transactions should be included in normal expense and income calculations.
+
+Failed and pending transactions must be shown separately.
+
+Refunds and reversals must be linked to their original transaction wherever possible, and must not be incorrectly counted as new expenses.
+
+Incoming payments should be classified separately from outgoing payments.
+
+### 5.6 Duplicate transaction detection
+
+A single UPI payment may generate:
+
+- A Google Pay or PhonePe notification.
+- A bank SMS notification.
+- A second notification from the same application.
+
+Never count the same payment twice.
+
+Implement a dedicated deduplication engine.
+
+Matching priority:
+
+1. Exact UTR/RRN/UPI reference match.
+2. Matching payment reference with compatible amount and direction.
+3. Strong merchant, amount, direction and timestamp similarity.
+4. Additional source-event matching.
+
+Exact transaction-reference matches can be merged automatically.
+
+Do not silently merge separate legitimate transactions merely because they have the same amount and similar timestamps.
+
+Use matching confidence levels.
+
+When uncertain, display a possible duplicate warning and allow the user to decide whether to merge or keep both.
+
+Keep a record of detection sources attached to the transaction.
+
+## 6. Categorisation notification system
+
+This is the central user interaction.
+
+After detecting a successful outgoing UPI payment, create a categorisation notification.
+
+Example:
+
+Payment detected:
+
+Amount: ₹450  
+Merchant: ABC Grocery  
+Payment application: PhonePe  
+Suggested category: Groceries
+
+The notification should show quick action buttons for suggested categories.
+
+Example actions:
+
+- Groceries
+- Food & Restaurants
+- Other / Choose category
+
+The suggestions should be based on:
+
+1. Previous merchant preferences.
+2. Merchant categorisation rules.
+3. Available transaction context.
+4. Default categories.
+
+When I tap a category:
+
+- Update the transaction in Room immediately.
+- Mark the transaction as reviewed.
+- Dismiss or update the notification.
+- Update the relevant merchant preference if learning is enabled.
+- Ensure the action cannot save the transaction twice.
+
+Include an action to open the transaction for detailed editing.
+
+Use a separate notification channel for transaction categorisation.
+
+Handle Android notification permission requirements properly, including POST_NOTIFICATIONS on Android 13 and higher.
+
+If application notification permission is unavailable, transactions must still be saved locally and shown as awaiting categorisation inside the application.
+
+Do not lose transactions just because the user dismissed a notification.
+
+## 7. Smart categorisation engine
+
+Build an offline rule-based categorisation engine.
+
+Do not require an external AI API for the basic application to work.
+
+### Initial expense categories
+
+Create these default categories:
+
+1. Food & Restaurants
+2. Groceries
+3. Fuel & Transport
+4. Shopping
+5. Bills & Utilities
+6. Rent
+7. EMI & Loans
+8. Insurance
+9. Medical & Healthcare
+10. Entertainment
+11. Travel
+12. Personal Care
+13. Education
+14. Personal Transfer
+15. Subscriptions
+16. Other
+17. Uncategorised
+
+Also support income categories:
+
+- Salary
+- Refund
+- Personal Transfer Received
+- Other Income
+
+Allow users to add, rename, edit, reorder and delete custom categories.
+
+### Merchant learning
+
+Implement merchant-based categorisation rules.
+
+Examples:
+
+- Zomato → Food & Restaurants.
+- Swiggy → Food & Restaurants.
+- BigBasket → Groceries.
+- Indian Oil → Fuel & Transport.
+- Amazon → Shopping.
+
+These are initial examples, not permanent hardcoded classifications.
+
+Allow the user to correct any category.
+
+The system should learn from repeated user corrections.
+
+Example:
+
+If I repeatedly select Groceries for a merchant, suggest Groceries the next time that merchant appears.
+
+Create a merchant management screen where I can edit or delete learned rules.
+
+Always allow manual category selection.
+
+### Optional AI
+
+AI-based suggestions may be added later, but they must be optional.
+
+Do not send raw SMS messages, complete notification text, account numbers, transaction references or banking information to external AI services.
+
+The default categorisation system should remain fully functional offline.
+
+## 8. Complete transaction database
+
+Use Room as the primary local data store.
+
+Design a proper relational database.
+
+Create the following entities.
+
+### Transaction
+
+Fields:
+
+- id: UUID.
+- amountPaise: Long.
+- merchantName: String.
+- merchantAlias: String?.
+- categoryId: String?.
+- transactionDirection: DEBIT or CREDIT.
+- transactionType: EXPENSE, INCOME, TRANSFER, REFUND or REVERSAL.
+- status.
+- paymentApp.
+- detectionSource.
+- transactionReference.
+- timestamp.
+- accountAlias.
+- notes.
+- isReviewed.
+- isManuallyEntered.
+- createdAt.
+- updatedAt.
+
+Use nullable fields where the information may not be available.
+
+### Category
+
+Fields:
+
+- id.
+- name.
+- type.
+- icon.
+- colour.
+- isDefault.
+- isActive.
+- createdAt.
+
+### Merchant
+
+Fields:
+
+- id.
+- normalizedName.
+- displayName.
+- preferredCategoryId.
+- userDefinedAlias.
+- matchRule.
+- createdAt.
+- updatedAt.
+
+### DetectionEvent
+
+Fields:
+
+- id.
+- transactionId.
+- source.
+- sourcePackage.
+- eventFingerprint.
+- eventTimestamp.
+- matchingConfidence.
+
+Do not permanently store complete raw SMS contents or unrestricted notification histories.
+
+### AccountAlias
+
+Fields:
+
+- id.
+- displayName.
+- bankName.
+- optional masked account suffix.
+- createdAt.
+
+Never collect banking credentials or full account passwords.
+
+### Budget
+
+Fields:
+
+- id.
+- categoryId.
+- monthlyLimitPaise.
+- month.
+- year.
+- createdAt.
+
+### RecurringExpense
+
+Fields:
+
+- id.
+- title.
+- amountPaise.
+- categoryId.
+- frequency.
+- nextDueDate.
+- reminderEnabled.
+- isActive.
+
+### BackupMetadata
+
+Fields:
+
+- backupId.
+- createdAt.
+- backupVersion.
+- fileId.
+- backupStatus.
+- accountIdentifier.
+
+Implement indexes and appropriate database relationships.
+
+Use Room migrations rather than destructive database recreation.
+
+## 9. Application screens
+
+Build a complete navigation system using Jetpack Compose.
+
+The application should have the following primary screens.
+
+### 9.1 Dashboard
+
+Create a polished financial dashboard.
+
+Display:
+
+- Total expenses this month.
+- Total income this month.
+- Difference between income and expenses.
+- Number of transactions.
+- Transactions awaiting categorisation.
+- Category-wise spending.
+- Recent transactions.
+- Monthly spending trend.
+- Budget progress.
+
+Include a date-period selector.
+
+Default to the current month.
+
+Display all monetary values in INR using Indian number formatting.
+
+Never display invented sample amounts as actual financial data.
+
+Use empty states when the user has no transactions.
+
+### 9.2 Transaction history
+
+Display all transactions with:
+
+- Merchant.
+- Amount.
+- Category.
+- Date.
+- Time.
+- Payment application.
+- Transaction status.
+
+Provide:
+
+- Search.
+- Date filters.
+- Category filters.
+- Debit/credit filters.
+- Payment application filters.
+- Status filters.
+- Sorting by date and amount.
+
+Allow editing and deleting transactions.
+
+Allow users to create manual transactions.
+
+### 9.3 Transaction details
+
+Display:
+
+- Full transaction information.
+- Original source.
+- Transaction reference if available.
+- Category.
+- Notes.
+- Creation and modification timestamps.
+- Possible duplicate information.
+
+Allow users to edit category, merchant, notes and transaction type.
+
+### 9.4 Categories
+
+Provide category management and spending summaries.
+
+### 9.5 Analytics and reports
+
+Build reports for:
+
+- Daily expenses.
+- Weekly expenses.
+- Monthly expenses.
+- Yearly expenses.
+- Category-wise expenses.
+- Merchant-wise expenses.
+- Income versus expenses.
+- Payment-application-wise expenses.
+- Fixed versus variable expenses.
+
+Provide interactive charts.
+
+Include CSV export.
+
+### 9.6 Budget management
+
+Allow users to create monthly budgets.
+
+Features:
+
+- Overall monthly budget.
+- Category-specific budgets.
+- Spending progress.
+- Remaining budget.
+- Budget warning notifications.
+- Previous-month comparison.
+
+Do not treat budgets as actual bank balances.
+
+### 9.7 Recurring expenses
+
+Allow manual creation of:
+
+- Rent.
+- EMIs.
+- Insurance premiums.
+- Subscriptions.
+- Utility bills.
+- Other recurring financial commitments.
+
+Allow monthly, weekly, yearly and custom recurrence.
+
+Provide upcoming payment reminders.
+
+Do not automatically record a recurring payment as completed unless a real transaction is detected or the user confirms it.
+
+### 9.8 Settings
+
+Include:
+
+- Appearance.
+- Currency.
+- Notification detection.
+- Supported payment applications.
+- SMS notification source selection.
+- Notification access status.
+- Category learning settings.
+- Backup settings.
+- Security settings.
+- Export settings.
+- About application.
+
+Provide a diagnostic section showing:
+
+- Notification permission status.
+- Selected payment applications.
+- Last successful detection.
+- Last backup.
+- Number of detected transactions.
+- Number of unresolved events.
+
+## 10. Google Drive backup
+
+Google Drive backup is mandatory.
+
+The user has selected one Google account, not multiple accounts.
+
+Use Google authentication and Google Drive API with the narrowest appropriate OAuth scope.
+
+Prefer:
+
+https://www.googleapis.com/auth/drive.file
+
+Do not request unrestricted access to all Google Drive files.
+
+Create a visible folder named:
+
+UPI Expense Manager Backups
+
+All application backups should be stored inside that folder.
+
+Do not substitute Google Drive backup with Firebase Cloud Firestore or another cloud database.
+
+The Room database must remain the primary source of truth.
+
+### Authentication
+
+Implement:
+
+- Sign in with Google.
+- Select one Google account.
+- Display the connected email address.
+- Remember the selected account.
+- Provide sign-out and account reset.
+- Prevent accidental connection of multiple accounts.
+
+Do not hardcode credentials, API secrets or OAuth client secrets inside the APK.
+
+Use the current supported Google Identity and OAuth authorisation APIs.
+
+If Google Cloud configuration is required, explain the exact configuration steps.
+
+### Backup structure
+
+Create structured backup files containing:
+
+- Transactions.
+- Categories.
+- Merchant rules.
+- Budgets.
+- Recurring expenses.
+- App preferences.
+- Database version.
+- Backup timestamp.
+
+Do not back up raw notification histories or unnecessary sensitive information.
+
+Use JSON serialization and compression.
+
+### Backup encryption
+
+Financial backup files should be encrypted before uploading.
+
+Use authenticated encryption such as AES-256-GCM.
+
+Derive the encryption key from a user-controlled backup passphrase using a secure password-based key derivation function and a unique random salt.
+
+Use a unique nonce for every backup.
+
+Store the salt, nonce, algorithm version and backup metadata with the encrypted backup.
+
+Never store the backup passphrase in plaintext.
+
+Clearly warn the user that the backup cannot be recovered without the correct passphrase.
+
+### Backup functionality
+
+Implement:
+
+- Manual backup.
+- Automatic daily backup.
+- Backup status.
+- Last successful backup timestamp.
+- Backup history.
+- Restore from Google Drive.
+- Restore preview.
+- Local CSV export.
+- Backup integrity verification.
+- Failed backup retry.
+- Background backup using WorkManager.
+
+Provide an option to restrict automatic backups to Wi-Fi.
+
+### Restore procedure
+
+Before restoring:
+
+1. Authenticate the connected Google account.
+2. List available backups created by this application.
+3. Allow the user to select a backup.
+4. Ask for the backup encryption passphrase.
+5. Verify backup integrity.
+6. Show the backup date and transaction count.
+7. Create a safety backup of current local data.
+8. Ask whether to merge or replace existing data.
+9. Restore only after user confirmation.
+
+Never silently overwrite newer local transactions.
+
+Use transaction UUIDs for merging.
+
+Handle duplicate transactions and database migrations properly.
+
+If full Google Drive integration cannot be completed automatically, implement the backup architecture and UI honestly and provide exact OAuth/API configuration instructions. Do not display fake successful synchronisation.
+
+## 11. Security and privacy
+
+Financial privacy is a core requirement.
+
+Implement these restrictions:
+
+- No UPI PIN collection.
+- No banking password collection.
+- No OTP collection.
+- No payment initiation.
+- No automatic money transfers.
+- No bank login automation.
+- No accessibility-service abuse.
+- No screen scraping.
+- No unnecessary permissions.
+- No advertising SDKs.
+- No financial-data analytics SDKs.
+- No uploading of raw notification or SMS content.
+- No cloud transmission of transaction information except explicitly authorised encrypted backup.
+- No logging of sensitive transaction text.
+
+Protect application data using Android application sandboxing and suitable encryption mechanisms.
+
+Use Android Keystore for local cryptographic secrets.
+
+Offer optional biometric application locking using BiometricPrompt.
+
+Provide a clear privacy policy inside the app.
+
+Explain every sensitive permission before opening the relevant Android settings screen.
+
+The user must remain in control of transaction data and backups.
+
+## 12. Design system and user experience
+
+Create a premium, minimal and modern financial application.
+
+The design should resemble a well-designed personal finance product, not a basic spreadsheet.
+
+Use Material 3 and Jetpack Compose.
+
+Visual direction:
+
+- Clean dashboard.
+- Rounded cards.
+- Consistent spacing.
+- Clear typography.
+- Subtle shadows and borders.
+- Restrained indigo accent.
+- Green for income and successful transactions.
+- Red for expenses and failed payments.
+- Neutral backgrounds.
+- Professional charts.
+- Smooth but restrained animations.
+
+Support:
+
+- Light theme.
+- Dark theme.
+- System theme.
+- Dynamic font scaling.
+- Accessibility.
+- Proper empty states.
+- Loading states.
+- Error states.
+- Responsive layouts.
+
+Use bottom navigation for:
+
+1. Home.
+2. Transactions.
+3. Insights.
+4. Settings.
+
+Do not overcrowd the dashboard.
+
+Avoid unnecessary gradients, excessive colours and decorative animations.
+
+## 13. Technical architecture
+
+Organise the source project into logical packages.
+
+Suggested architecture:
+
+app/
+- MainActivity
+- Application class
+- Navigation
+
+data/
+- database
+- dao
+- entities
+- repositories
+- migrations
+
+domain/
+- models
+- usecases
+- categorization
+- transactionprocessing
+- deduplication
+
+detection/
+- notifications
+- paymentparsers
+- smsnotificationparsers
+- detectionevents
+
+notifications/
+- categorizationnotifications
+- notificationactions
+
+backup/
+- googleauthentication
+- googledrive
+- encryption
+- serialization
+- restore
+- workers
+
+ui/
+- dashboard
+- transactions
+- categories
+- analytics
+- budgets
+- recurring
+- settings
+- backup
+- components
+- theme
+
+Use clean separation between UI, data storage, business logic and platform services.
+
+Create interfaces for transaction parsers so that new payment applications and banks can be added without changing unrelated code.
+
+Use StateFlow or Flow for reactive UI updates.
+
+Perform database and network operations away from the main thread.
+
+Handle exceptions and Android process recreation correctly.
+
+## 14. Background execution and OnePlus compatibility
+
+The application must work reliably on a OnePlus 13R.
+
+Check:
+
+- Notification listener reconnection.
+- Notification access revocation.
+- App process recreation.
+- Device reboot.
+- Background execution.
+- Battery optimisation.
+- Notification permission changes.
+- Internet disconnection.
+- Google account disconnection.
+- WorkManager retry behaviour.
+
+Use Android-supported background execution APIs.
+
+Do not continuously run a foreground service just to monitor payment notifications.
+
+Provide diagnostic instructions for OxygenOS battery-management restrictions only where necessary.
+
+Do not aggressively ask the user to disable all battery protections.
+
+## 15. Testing requirements
+
+Create actual automated tests.
+
+### Parser tests
+
+Test examples of:
+
+- Successful UPI debit.
+- Successful UPI credit.
+- Pending payment.
+- Failed payment.
+- Refund.
+- Reversal.
+- Invalid amount.
+- Missing merchant.
+- Missing reference.
+- Different currency formats.
+- Irrelevant notification.
+- OTP message.
+- Promotional SMS.
+
+Use synthetic test fixtures.
+
+Do not claim that a parser supports an application merely because its package identifier has been added.
+
+Real notification formats from the user's installed versions must be validated before declaring an integration reliable.
+
+### Deduplication tests
+
+Test:
+
+- Same transaction detected by notification and SMS.
+- Same UTR received twice.
+- Two legitimate transactions for the same amount.
+- Similar merchant names.
+- Different transaction references.
+- Missing transaction reference.
+- Transaction notifications arriving out of order.
+
+### Database tests
+
+Test:
+
+- Insert transaction.
+- Update category.
+- Delete transaction.
+- Merchant rule update.
+- Database migration.
+- Monthly calculations.
+- Refund calculation.
+- Income and expense separation.
+
+### Backup tests
+
+Test:
+
+- Backup creation.
+- Encryption.
+- Decryption.
+- Wrong passphrase.
+- Corrupted backup.
+- Interrupted upload.
+- Restore.
+- Duplicate restore.
+- Merge.
+- Replace.
+- Offline operation.
+
+### User interface tests
+
+Test navigation, category selection, transaction editing, filters, empty states and accessibility.
+
+## 16. Acceptance criteria
+
+The project should not be considered complete until:
+
+1. The app builds successfully.
+2. The APK can be installed.
+3. The dashboard works.
+4. Room database persists transactions.
+5. Manual transaction entry works.
+6. The notification listener can be enabled.
+7. Selected UPI application notifications are filtered correctly.
+8. Parsed transactions are saved.
+9. Categorisation notifications work.
+10. Category action buttons update the database.
+11. Duplicate matching works without silently merging unrelated payments.
+12. Incoming payments and outgoing payments are separated.
+13. Failed and pending payments are excluded from successful expense totals.
+14. Transactions survive restarting the app and rebooting the device.
+15. Reports calculate correctly.
+16. Google account configuration works.
+17. Google Drive backup and restoration work, or any remaining external configuration requirement is explicitly documented.
+18. No fake data is presented as actual financial information.
+19. No feature is represented as working when it is only a placeholder.
+20. No critical build errors remain.
+
+## 17. Development instructions
+
+Build the complete application, not only the first screen.
+
+Work in a logical sequence while preserving the complete project:
+
+Phase 1:
+- Project foundation.
+- Database.
+- Navigation.
+- Theme.
+- Dashboard.
+- Manual transaction management.
+
+Phase 2:
+- Notification listener.
+- UPI payment parsing.
+- Transaction processor.
+- Deduplication.
+- Categorisation notifications.
+
+Phase 3:
+- Merchant learning.
+- SMS notification parsing.
+- Transaction review.
+- Advanced transaction filters.
+
+Phase 4:
+- Google authentication.
+- Google Drive API.
+- Encrypted backups.
+- Restore functionality.
+
+Phase 5:
+- Budgets.
+- Analytics.
+- Recurring expenses.
+- CSV export.
+- Security and diagnostics.
+
+After every phase:
+
+- Build the project.
+- Run relevant tests.
+- Resolve compilation errors.
+- Verify that existing features still work.
+- Maintain consistent architecture.
+
+Do not delete working functionality while adding new functionality.
+
+Do not replace real features with mock screens to make the preview look complete.
+
+Do not leave TODO comments for essential features without clearly documenting the blocker.
+
+If a feature depends on external configuration, implement the application-side functionality and give exact setup instructions.
+
+When you modify files, maintain the entire project context and update all dependent files.
+
+Prioritise a working, secure application over a large number of superficial features.
+
+## 18. Final deliverables
+
+I expect:
+
+1. Complete native Android source project.
+2. Fully connected Kotlin and Jetpack Compose application.
+3. Room database and migrations.
+4. Payment notification detection.
+5. Transaction parsing and deduplication engine.
+6. Categorisation notification system.
+7. Merchant learning.
+8. Complete expense management UI.
+9. Google Drive backup and restoration.
+10. Automated tests.
+11. Build configuration.
+12. Installation instructions.
+13. Permission setup instructions.
+14. Google OAuth and Drive API configuration instructions.
+15. A working installable debug APK when the build environment supports APK generation.
+
+Start by creating the actual Android application project.
+
+Do not respond with another architecture proposal. Begin implementing the application, create the necessary source files and verify the build.
